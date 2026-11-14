@@ -1,0 +1,17 @@
+data/
+.env
+.env.*
+node_modules/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.bak
+*.backup
+backups/
+tmp/
+temp/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
