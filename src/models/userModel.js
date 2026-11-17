@@ -11,7 +11,7 @@ const userModel = new mongoose.Schema({
         required: true
     },
     email: {
-        type: email,
+        type: String,
         required: true,
         unique: true
     },
@@ -23,12 +23,7 @@ const userModel = new mongoose.Schema({
         type: String,
         default : ""
     },
-    followers : {
-        type : "" , 
-        ref : "" ,
-    },
-    following : {
-        type : "", 
-        ref : ""
-    }
+
 })
+
+module.exports = mongoose.model("instaUsers", userModel)
