@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs")
 const userModel = require("../models/userModel")
+const jwt = require("jsonwebtoken")
 
 const register = async (req, res) => {
     try{
@@ -8,7 +9,6 @@ const register = async (req, res) => {
             return res.status(400).json({message: "Barcha maydonlarni to'ldir!"})
         }
 
-        // findOne returns null when nothing is found (find returns [] which is always truthy)
         const checkUser = await userModel.findOne({ $or: [{username}, {email}] })
         if(checkUser) {
             const field = checkUser.username === username ? "username" : "email"
@@ -27,11 +27,16 @@ const register = async (req, res) => {
 
         await newUser.save()
 
+        const token = jwt.sign(
+            {id: newUser._id},
+            process.env.JWT_SECRET,
+            { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+        )
         // never send the password back to the client
         const user = newUser.toObject()
         delete user.password
 
-        res.status(201).json({message: "Accaunt yaratildi", user})
+        res.status(201).json({message: "Accaunt yaratildi", token, user})
     }catch(e) {
         console.error(e)
         res.status(500).json({message: "Serverda xatolik"})
@@ -63,11 +68,28 @@ const login = async (req, res) => {
         const user = checkUser.toObject()
         delete user.password
 
-        res.status(200).json({message: "Xush kelibsiz", user})
+        const token = jwt.sign(
+            {id: user._id},
+            process.env.JWT_SECRET,
+            { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+        )
+
+        res.status(200).json({message: "Xush kelibsiz", user, token})
     }catch(e) {
         console.error(e)
         res.status(500).json({message: "Serverda xatolik"})
     }
 }
 
-module.exports = {register, login}
+// GET /users (token required): every user without the password field
+const getAllUsers = async (req, res) => {
+    try{
+        const users = await userModel.find().select("-password")
+        res.status(200).json({message: "Barcha userlar", users})
+    }catch(e) {
+        console.error(e)
+        res.status(500).json({message: "Serverda xatolik"})
+    }
+}
+
+module.exports = {register, login, getAllUsers}
