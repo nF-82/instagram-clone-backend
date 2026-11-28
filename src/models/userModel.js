@@ -17,13 +17,30 @@ const userModel = new mongoose.Schema({
     },
     password: {
         type: String,
+        select: false,
         required: true
     },
     avatar: {
         type: String,
         default : ""
     },
+    role: {
+        type: String,
+        enum: ["user", "admin"],
+        default: "user"
+    },
+    permissions: {
+        type: [String],
+        default: ["like" , "comment" , "post", "getusers"]
+    }
 
+}, {
+    toJSON: {
+        transform(doc, user) {
+            delete user.password
+            return user
+        }
+    }
 })
 
 module.exports = mongoose.model("instaUsers", userModel)

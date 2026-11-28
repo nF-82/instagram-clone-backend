@@ -1,73 +1,66 @@
 const bcrypt = require("bcryptjs")
-const userModel = require("../models/userModel")
+const jwt = require("jsonwebtoken")
+const User = require("../models/userModel")
 
-const register = async (req, res) => {
-    try{
-        const {username, fullName, email, password, avatar } = req.body;
-        if(!username || !fullName || !email || !password) {
-            return res.status(400).json({message: "Barcha maydonlarni to'ldir!"})
-        }
+const fields = ["username", "fullName", "email", "password", "avatar"]
+const validField = (key, value) => typeof value === "string" && (key === "avatar" || value.trim().length > 0)
+const issueToken = user => jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" })
 
-        // findOne returns null when nothing is found (find returns [] which is always truthy)
-        const checkUser = await userModel.findOne({ $or: [{username}, {email}] })
-        if(checkUser) {
-            const field = checkUser.username === username ? "username" : "email"
-            return res.status(400).json({message: `Bunday ${field} allaqachon mavjud`})
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 10)
-
-        const newUser = new userModel({
-            username,
-            fullName,
-            email,
-            password: hashedPassword,
-            avatar
-        })
-
-        await newUser.save()
-
-        // never send the password back to the client
-        const user = newUser.toObject()
-        delete user.password
-
-        res.status(201).json({message: "Accaunt yaratildi", user})
-    }catch(e) {
-        console.error(e)
-        res.status(500).json({message: "Serverda xatolik"})
+async function register(req, res) {
+    const body = req.body || {}
+    if (!fields.filter(key => key !== "avatar" || body.avatar !== undefined).every(key => validField(key, body[key]))) {
+        return res.status(400).json({ message: "Ro'yxatdan o'tish ma'lumotlarini tekshiring" })
     }
+    const { username, fullName, email, avatar } = body
+    const user = new User({ username, fullName, email, avatar, password: await bcrypt.hash(body.password, 10) })
+    const token = issueToken(user)
+    await user.save()
+    res.status(201).json({ message: "Hisob yaratildi", user, token })
 }
 
-const login = async (req, res) => {
-    try{
-        // "login" can be a username or an email
-        const {login, password} = req.body;
-        if(!login || !password) {
-            return res.status(400).json({message: "Barcha maydonlarni to'ldir!"})
-        }
-
-        const checkUser = await userModel.findOne({ $or: [{username: login}, {email: login}] })
-
-        // same message for a wrong login and a wrong password,
-        // so nobody can find out which accounts exist
-        if(!checkUser) {
-            return res.status(400).json({message: "Login yoki parol noto'g'ri"})
-        }
-
-        // compare the plain password with the hash saved in the database
-        const isMatch = await bcrypt.compare(password, checkUser.password)
-        if(!isMatch) {
-            return res.status(400).json({message: "Login yoki parol noto'g'ri"})
-        }
-
-        const user = checkUser.toObject()
-        delete user.password
-
-        res.status(200).json({message: "Xush kelibsiz", user})
-    }catch(e) {
-        console.error(e)
-        res.status(500).json({message: "Serverda xatolik"})
+async function login(req, res) {
+    const { login, password } = req.body || {}
+    if (!validField("login", login) || !validField("password", password)) {
+        return res.status(400).json({ message: "Login va parolni kiriting" })
     }
+    const user = await User.findOne({ $or: [{ username: login }, { email: login }] }).select("+password")
+    if (!user || !await bcrypt.compare(password, user.password)) {
+        return res.status(400).json({ message: "Login yoki parol noto'g'ri" })
+    }
+    res.json({ message: "Xush kelibsiz", user, token: issueToken(user) })
 }
 
-module.exports = {register, login}
+function missing(res) {
+    return res.status(404).json({ message: "Foydalanuvchi topilmadi" })
+}
+
+async function getAllUsers(req, res) {
+    res.json({ users: await User.find() })
+}
+
+async function getUserById(req, res) {
+    const user = await User.findById(req.params.id)
+    if (!user) return missing(res)
+    res.json({ user })
+}
+
+async function updateUser(req, res) {
+    const body = req.body || {}
+    const keys = Object.keys(body)
+    if (!keys.length || !keys.every(key => fields.includes(key) && validField(key, body[key]))) {
+        return res.status(400).json({ message: "Tahrirlash maydonlarini tekshiring" })
+    }
+    const changes = { ...body }
+    if (changes.password) changes.password = await bcrypt.hash(changes.password, 10)
+    const user = await User.findByIdAndUpdate(req.params.id, { $set: changes }, { returnDocument: "after", runValidators: true })
+    if (!user) return missing(res)
+    res.json({ message: "Foydalanuvchi yangilandi", user })
+}
+
+async function deleteUser(req, res) {
+    const user = await User.findByIdAndDelete(req.params.id)
+    if (!user) return missing(res)
+    res.json({ message: "Foydalanuvchi o'chirildi" })
+}
+
+module.exports = { register, login, getAllUsers, getUserById, updateUser, deleteUser }
