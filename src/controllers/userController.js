@@ -27,11 +27,6 @@ const register = async (req, res) => {
 
         await newUser.save()
 
-        const token = jwt.sign(
-            {id: newUser._id},
-            process.env.JWT_SECRET,
-            { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
-        )
         // never send the password back to the client
         const user = newUser.toObject()
         delete user.password
@@ -45,7 +40,6 @@ const register = async (req, res) => {
 
 const login = async (req, res) => {
     try{
-        // "login" can be a username or an email
         const {login, password} = req.body;
         if(!login || !password) {
             return res.status(400).json({message: "Barcha maydonlarni to'ldir!"})
@@ -53,13 +47,10 @@ const login = async (req, res) => {
 
         const checkUser = await userModel.findOne({ $or: [{username: login}, {email: login}] })
 
-        // same message for a wrong login and a wrong password,
-        // so nobody can find out which accounts exist
         if(!checkUser) {
             return res.status(400).json({message: "Login yoki parol noto'g'ri"})
         }
 
-        // compare the plain password with the hash saved in the database
         const isMatch = await bcrypt.compare(password, checkUser.password)
         if(!isMatch) {
             return res.status(400).json({message: "Login yoki parol noto'g'ri"})
@@ -92,4 +83,4 @@ const getAllUsers = async (req, res) => {
     }
 }
 
-module.exports = {register, login, getAllUsers}
+module.exports = {register, login}
