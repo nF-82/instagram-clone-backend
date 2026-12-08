@@ -1,14 +1,16 @@
 # Vazifalar: user API
 
+> **2-bosqich (2026-12-08):** sahifa vazifalari (Home, Chat + Notifications, Reels, Search, Profile) `instagram-clone-front` repo'sidagi [TASKS.md](https://github.com/nF-82/instagram-clone-front/blob/main/TASKS.md) da. Backend qismi ham o'sha yerda yozilgan.
+
 Guruh: nf-82. Berilgan sana: 2026-11-17.
 
-Register va login tayyor (`src/controllers/userController.js`). Endi har biringiz bittadan funksiya yozasiz.
+Register, login va `GET /users` tayyor (`src/controllers/userController.js`). Register va login javobida endi `token` ham qaytadi. Endi har biringiz bittadan funksiya yozasiz.
 
 ## Kim nima qiladi
 
 | O'quvchi | Vazifa | Controller funksiyasi | API |
 |---|---|---|---|
-| Umarali | Barcha userlarni olish | `getAllUsers` | `GET /users` |
+| Umarali | Barcha userlarni olish | `getAllUsers` | `GET /users` (mentor yozdi, namuna sifatida o'qing) |
 | Abdujamil | Id bo'yicha userni olish | `getUserById` | `GET /users/:id` |
 | Javlon | Userni tahrirlash | `updateUser` | `PUT /users/:id` |
 | Mirolim | Userni o'chirish | `deleteUser` | `DELETE /users/:id` |
@@ -27,7 +29,9 @@ Register va login tayyor (`src/controllers/userController.js`). Endi har biringi
 
 ## Har bir vazifa bo'yicha
 
-### Umarali: `GET /users`
+### Umarali: `GET /users` (tayyor, namuna)
+
+- Bu route token so'raydi: so'rov sarlavhasida `Authorization: Bearer <token>` bo'lishi kerak. Token register yoki login javobidan olinadi.
 
 - Bazadagi barcha userlarni qaytaradi.
 - Muvaffaqiyatli javob: `200`, `{ users: [...] }`.
