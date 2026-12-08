@@ -18,7 +18,7 @@ module.exports = permission => async (req, res, next) => {
     }
     const user = await User.findById(decoded.userId)
     if (!user) return res.status(401).json({ message: "Hisob topilmadi" })
-    if (user.role !== "admin" && !user.permissions.includes(permission)) {
+    if (permission && user.role !== "admin" && !user.permissions.includes(permission)) {
         return res.status(403).json({ message: "Ruxsat yetarli emas" })
     }
 

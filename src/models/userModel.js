@@ -24,6 +24,10 @@ const userModel = new mongoose.Schema({
         type: String,
         default : ""
     },
+    lastSeen: {
+        type: Date,
+        default: null
+    },
     role: {
         type: String,
         enum: ["user", "admin"],

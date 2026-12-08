@@ -1,0 +1,10 @@
+const router = require('express').Router()
+const auth = require('../middlware/authMiddle')
+const controller = require('../controllers/messageController')
+router.use(auth())
+router.get('/', controller.conversations)
+router.get('/:userId', controller.history)
+router.post('/:userId', controller.send)
+router.patch('/message/:messageId', controller.edit)
+router.delete('/message/:messageId', controller.remove)
+module.exports = router
