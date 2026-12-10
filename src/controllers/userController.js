@@ -92,4 +92,36 @@ const getAllUsers = async (req, res) => {
     }
 }
 
-module.exports = {register, login, getAllUsers}
+// GET /users/search?q=... (token required): find users by username or full name.
+// User input goes into a regex, so special characters are escaped first:
+// without it a query like "(" would throw and return 500.
+const searchUsers = async (req, res) => {
+    try{
+        const q = typeof req.query.q === "string" ? req.query.q.trim() : ""
+
+        // empty query is not an error: answer with an empty list
+        if(!q) {
+            return res.status(200).json({message: "Qidiruv so'zi kiritilmadi", users: []})
+        }
+
+        const safeQ = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+        const users = await userModel.find({
+            // the logged-in user is not shown in their own results
+            _id: { $ne: req.user.id },
+            $or: [
+                { username: { $regex: safeQ, $options: "i" } },
+                { fullName: { $regex: safeQ, $options: "i" } },
+            ],
+        })
+            .select("-password")
+            .limit(20)
+
+        res.status(200).json({message: "Qidiruv natijalari", users})
+    }catch(e) {
+        console.error(e)
+        res.status(500).json({message: "Serverda xatolik"})
+    }
+}
+
+module.exports = {register, login, getAllUsers, searchUsers}
