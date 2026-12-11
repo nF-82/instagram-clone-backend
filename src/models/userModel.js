@@ -28,6 +28,10 @@ const userModel = new mongoose.Schema({
         type: Date,
         default: null
     },
+    blockedUsers: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'instaUsers'
+    }],
     role: {
         type: String,
         enum: ["user", "admin"],
