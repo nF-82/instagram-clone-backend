@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs")
 const userModel = require("../models/userModel")
 const jwt = require("jsonwebtoken")
+const mongoose = require("mongoose")
 
 const register = async (req, res) => {
     try{
@@ -124,4 +125,29 @@ const searchUsers = async (req, res) => {
     }
 }
 
-module.exports = {register, login, getAllUsers, searchUsers}
+const updateUser = async (req, res) => {
+    try {
+        const {id} = req.params
+        if (!mongoose.isValidObjectId(id)) return res.status(400).json({message: "User id noto'g'ri"})
+        if (String(req.user.id) !== id) return res.status(403).json({message: "Faqat o'z profilingizni tahrirlashingiz mumkin"})
+        const user = await userModel.findById(id)
+        if (!user) return res.status(404).json({message: "User topilmadi"})
+        for (const field of ["username", "fullName", "email", "avatar"]) {
+            if (Object.hasOwn(req.body, field)) user[field] = req.body[field]
+        }
+        if (Object.hasOwn(req.body, "password")) {
+            if (typeof req.body.password !== "string" || !req.body.password.trim()) return res.status(400).json({message: "Parol noto'g'ri"})
+            user.password = await bcrypt.hash(req.body.password, 10)
+        }
+        await user.save()
+        const result = user.toObject()
+        delete result.password
+        return res.status(200).json({message: "User yangilandi", user: result})
+    } catch (error) {
+        if (error.code === 11000 || error.name === "ValidationError") return res.status(400).json({message: "User ma'lumotlari noto'g'ri yoki band"})
+        console.error(error)
+        return res.status(500).json({message: "Serverda xatolik"})
+    }
+}
+
+module.exports = {register, login, getAllUsers, searchUsers, updateUser}
