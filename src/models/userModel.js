@@ -23,6 +23,16 @@ const userModel = new mongoose.Schema({
         type: String,
         default : ""
     },
+    // chat: when the user was last online (set by socket.js on disconnect)
+    lastSeen: {
+        type: Date,
+        default: null
+    },
+    // chat: users this user has blocked
+    blockedUsers: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "instaUsers"
+    }],
     role: {
         type: String,
         enum: ["admin", "user"],
