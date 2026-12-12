@@ -7,6 +7,9 @@ const bcrypt = require('bcryptjs')
 const { MongoMemoryServer } = require('mongodb-memory-server')
 const User = require('../src/models/userModel')
 const routes = require('../src/routes/userRoutes')
+const { setupSocket } = require('../src/socket')
+const { io } = require('socket.io-client')
+const { createServer } = require('node:http')
 
 test('user update and private block lists use main authentication', { timeout: 60000 }, async t => {
   const mongo = await MongoMemoryServer.create()
@@ -22,7 +25,11 @@ test('user update and private block lists use main authentication', { timeout: 6
   const app = express()
   app.use(express.json())
   app.use('/users', routes)
-  const server = app.listen(0, '127.0.0.1')
+  app.use('/messages', require('../src/routes/messageRoutes'))
+  app.use('/notifications', require('../src/routes/notificationRoutes'))
+  const server = createServer(app)
+  setupSocket(server)
+  server.listen(0, '127.0.0.1')
   t.after(() => new Promise(resolve => server.close(resolve)))
   await new Promise(resolve => server.once('listening', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
@@ -45,4 +52,25 @@ test('user update and private block lists use main authentication', { timeout: 6
   assert.equal(updated.body.user.blockedUsers, undefined)
   assert.equal(await bcrypt.compare('new-password', (await User.findById(alice._id)).password), true)
   assert.equal((await User.findById(alice._id)).blockedUsers.length, 1)
+  alice.blockedUsers = []
+  await alice.save()
+  const bobToken = jwt.sign({ id: String(bob._id) }, process.env.JWT_SECRET)
+  const socket = io(base, { transports: ['websocket'], auth: { token: bobToken }, reconnection: false })
+  t.after(() => socket.disconnect())
+  await new Promise((resolve, reject) => { socket.once('connect', resolve); socket.once('connect_error', reject) })
+  const received = new Promise(resolve => socket.once('message:new', resolve))
+  const notified = new Promise(resolve => socket.once('notification:new', resolve))
+  const sent = await request(`/messages/${bob._id}`, 'POST', { text: 'Salom' })
+  assert.equal(sent.status, 201)
+  assert.equal((await received).text, 'Salom')
+  assert.equal((await notified).type, 'message')
+  const history = await fetch(`${base}/messages/${alice._id}`, { headers: { authorization: `Bearer ${bobToken}` } })
+  assert.equal((await history.json()).messages[0].text, 'Salom')
+  const notifications = await fetch(`${base}/notifications`, { headers: { authorization: `Bearer ${bobToken}` } })
+  assert.equal((await notifications.json()).notifications[0].type, 'message')
+  socket.disconnect()
+  for (let i = 0; i < 50; i++) {
+    if ((await User.findById(bob._id)).lastSeen) break
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
 })
