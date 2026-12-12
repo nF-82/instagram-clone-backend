@@ -1,5 +1,7 @@
 # Vazifalar: user API
 
+> **2-bosqich (2026-12-08):** sahifa vazifalari (Home, Chat + Notifications, Reels, Search, Profile) `instagram-clone-front` repo'sidagi [TASKS.md](https://github.com/nF-82/instagram-clone-front/blob/main/TASKS.md) da. Backend qismi ham o'sha yerda yozilgan.
+
 Guruh: nf-82. Berilgan sana: 2026-11-17.
 
 Register, login va `GET /users` tayyor (`src/controllers/userController.js`). Register va login javobida endi `token` ham qaytadi. Endi har biringiz bittadan funksiya yozasiz.
