@@ -38,6 +38,10 @@ const userModel = new mongoose.Schema({
         enum: ["admin", "user"],
         default: "user"
     }
-}, { timestamps: true })
+}, {
+    timestamps: true,
+    toJSON: { transform(_doc, value) { delete value.blockedUsers; return value } },
+    toObject: { transform(_doc, value) { delete value.blockedUsers; return value } }
+})
 
 module.exports = mongoose.model("instaUsers", userModel)
