@@ -46,6 +46,7 @@ const userModel = new mongoose.Schema({
     toJSON: {
         transform(doc, user) {
             delete user.password
+            delete user.blockedUsers
             return user
         }
     }

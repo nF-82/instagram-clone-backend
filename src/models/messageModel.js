@@ -13,6 +13,7 @@ const schema = new mongoose.Schema({
   read: { type: Boolean, default: false },
   edited: { type: Boolean, default: false },
   deleted: { type: Boolean, default: false },
-}, { timestamps: true })
+  hiddenFor: [{ type: mongoose.Schema.Types.ObjectId, ref: 'instaUsers' }],
+}, { timestamps: true, toJSON: { transform(_doc, value) { delete value.hiddenFor; return value } } })
 schema.index({ from: 1, to: 1, createdAt: -1 })
 module.exports = mongoose.model('Message', schema)

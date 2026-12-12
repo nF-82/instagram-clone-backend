@@ -12,9 +12,10 @@ const notificationRoutes = require("./routes/notificationRoutes")
 
 const app = express()
 app.use(cors())
+// Chat media is sent as base64 data URLs, beyond Express's 100 KB default limit.
+app.use("/messages", express.json({ limit: "14mb" }), messageRoutes)
 app.use(express.json())
 app.use("/users", userRoutes)
-app.use("/messages", messageRoutes)
 app.use("/notifications", notificationRoutes)
 
 app.use((error, req, res, next) => {

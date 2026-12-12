@@ -5,14 +5,15 @@ Frontdagi `VITE_API_URL` asosiy server manziliga qarashi kerak.
 
 ## Mavjud contract
 - Barcha quyidagi HTTP route va WebSocket uchun register/login qaytargan JWT ishlatiladi (`userId`).
-- `GET /messages`: `{ conversations: [{ user, lastMessage }] }`.
-- `GET /messages/:userId`: `{ messages }`, eskisi birinchi.
+- `GET /messages`: `{ conversations: [{ user, lastMessage }], blockedUserIds }`, faqat shu userga ko'rinadigan suhbatlar va o'z blok ro'yxati. `lastMessage` media mazmunini qaytarmaydi.
+- `GET /messages/:userId`: `{ messages }`, faqat shu userga ko'rinadigan xabarlar, eskisi birinchi.
 - `POST /messages/:userId`: `{ text }`, muvaffaqiyat: 201 `{ message }`; bo‘sh/uzun matn, noto‘g‘ri ID va o‘ziga yuborish: 400; user yo‘q: 404.
-- `GET /notifications`: `{ notifications }`, yangisi birinchi.
+- `DELETE /messages/conversation/:userId`: eski xabarlarni faqat joriy userdan yashiradi; boshqa user tarixi saqlanadi.
+- `GET /notifications`: `{ notifications }`, yangisi birinchi; xabar bildirishnomasida `targetId` xabar IDsi. `comment` turi va post `targetId` ham qo'llanadi.
 - `PATCH /notifications/read`: kirgan userning bildirishnomalarini o‘qilgan qiladi.
 - Tokensiz yoki yaroqsiz token: 401. Parol javobga chiqmaydi.
 - WebSocket: `auth.token`; `message:new` va `notification:new` faqat tegishli user xonasiga.
-- Like/follow kodi `src/utils/createNotification.js` ni import qilishi mumkin.
+- Like/follow/comment kodi `src/utils/createNotification.js` ni import qilib `createNotification(user, from, type, targetId)` chaqirishi mumkin. Post sahifasi va izoh yuborish endpointi bu checkoutda hali yo'q.
 
 ## Tekshirish
 `npm test` alohida vaqtinchalik MongoDB bilan HTTP, WebSocket, ruxsat va userlar orasidagi ajratishni tekshiradi. Haqiqiy bazaga test yozuvi kiritmaydi.
