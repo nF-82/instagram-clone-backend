@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs")
 const userModel = require("../models/userModel")
 const jwt = require("jsonwebtoken")
+const mongoose = require("mongoose")
 
 const register = async (req, res) => {
     try{
@@ -124,4 +125,57 @@ const searchUsers = async (req, res) => {
     }
 }
 
-module.exports = {register, login, getAllUsers, searchUsers}
+const updateUser = async (req, res) => {
+    try{
+        const {id} = req.params
+        if(!mongoose.isObjectIdOrHexString(id)) {
+            return res.status(400).json({message: "Foydalanuvchi ID noto'g'ri"})
+        }
+        if(id.toLowerCase() !== String(req.user.id).toLowerCase()) {
+            return res.status(403).json({message: "Faqat o'z hisobingizni tahrirlay olasiz"})
+        }
+
+        const body = req.body ?? {}
+        const updates = {}
+        for(const field of ["username", "fullName", "email", "avatar", "password"]) {
+            if(!Object.hasOwn(body, field)) continue
+            const value = body[field]
+            if(typeof value !== "string" || (field !== "avatar" && !value.trim())) {
+                return res.status(400).json({message: `${field} maydoni noto'g'ri`})
+            }
+            updates[field] = value
+        }
+        if(Object.keys(updates).length === 0) {
+            return res.status(400).json({message: "Yangilash uchun kamida bitta maydonni kiriting"})
+        }
+
+        if(updates.password !== undefined) {
+            if(updates.password.length < 6 || bcrypt.truncates(updates.password)) {
+                return res.status(400).json({message: "Parol kamida 6 ta belgidan iborat bo'lishi va 72 baytdan oshmasligi kerak"})
+            }
+            updates.password = await bcrypt.hash(updates.password, 10)
+        }
+
+        const user = await userModel.findByIdAndUpdate(
+            id,
+            {$set: updates},
+            {returnDocument: "after", runValidators: true}
+        ).select("-password -blockedUsers")
+
+        if(!user) {
+            return res.status(404).json({message: "Foydalanuvchi topilmadi"})
+        }
+        res.status(200).json({message: "Hisob yangilandi", user})
+    }catch(e) {
+        console.error(e)
+        if(e.code === 11000) {
+            return res.status(400).json({message: "Foydalanuvchi nomi yoki elektron pochta manzili band"})
+        }
+        if(e.name === "ValidationError" || e.name === "CastError") {
+            return res.status(400).json({message: "Hisob ma'lumotlari noto'g'ri"})
+        }
+        res.status(500).json({message: "Serverda xatolik"})
+    }
+}
+
+module.exports = {register, login, getAllUsers, searchUsers, updateUser}
