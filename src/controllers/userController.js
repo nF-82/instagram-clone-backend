@@ -98,7 +98,7 @@ const getAllUsers = async (req, res) => {
 // without it a query like "(" would throw and return 500.
 const searchUsers = async (req, res) => {
     try{
-        const q = typeof req.query.q === "string" ? req.query.q.trim() : ""
+        const q = typeof req.query.q === "string" ? req.query.q.trim().replace(/^@/, "").trim() : ""
 
         // empty query is not an error: answer with an empty list
         if(!q) {
@@ -108,8 +108,6 @@ const searchUsers = async (req, res) => {
         const safeQ = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
         const users = await userModel.find({
-            // the logged-in user is not shown in their own results
-            _id: { $ne: req.user.id },
             $or: [
                 { username: { $regex: safeQ, $options: "i" } },
                 { fullName: { $regex: safeQ, $options: "i" } },

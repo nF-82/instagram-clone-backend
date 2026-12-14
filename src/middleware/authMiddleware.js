@@ -15,7 +15,14 @@ const authMiddleware = async (req, res, next) => {
             process.env.JWT_SECRET
         );
 
-        req.user = decoded;
+        // Older sessions used userId; controllers consistently read id.
+        const id = decoded.id ?? decoded.userId;
+        if (typeof id !== "string" || !/^[a-fA-F0-9]{24}$/.test(id)) {
+            return res.status(401).json({
+                message: "Token noto'g'ri, qayta kiring"
+            });
+        }
+        req.user = { ...decoded, id };
 
          next();
     }catch(error) {

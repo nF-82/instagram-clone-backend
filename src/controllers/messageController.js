@@ -97,9 +97,11 @@ async function send(req, res) {
         return res.status(413).json({ message: kind === 'video' ? 'Video hajmi 10MB dan oshmasligi kerak' : 'Rasm hajmi 5MB dan oshmasligi kerak' })
       }
     }
-    const recipient = await User.findById(userId).select('blockedUsers')
+    const [recipient, sender] = await Promise.all([
+      User.findById(userId).select('blockedUsers'),
+      User.findById(req.user.id).select('blockedUsers'),
+    ])
     if (!recipient) return res.status(404).json({ message: 'User topilmadi' })
-    const sender = await User.findById(req.user.id).select('blockedUsers')
     if (sender?.blockedUsers?.some(id => String(id) === String(userId))) return res.status(403).json({ message: 'Siz bu foydalanuvchini bloklagansiz' })
     if (recipient.blockedUsers?.some(id => String(id) === String(req.user.id))) return res.status(403).json({ message: 'Bu foydalanuvchi sizni bloklagan' })
     if (replyTo) {
