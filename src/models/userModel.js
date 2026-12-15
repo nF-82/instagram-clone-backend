@@ -29,10 +29,13 @@ const userModel = new mongoose.Schema({
         default: null
     },
     // chat: users this user has blocked
-    blockedUsers: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "instaUsers"
-    }],
+    blockedUsers: {
+        type: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "instaUsers"
+        }],
+        select: false
+    },
     role: {
         type: String,
         enum: ["admin", "user"],

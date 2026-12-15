@@ -11,4 +11,17 @@ async function readAll(req, res) {
     res.json({ message: 'Bildirishnomalar o\'qildi' })
   } catch (e) { console.error(e); res.status(500).json({ message: 'Serverda xatolik' }) }
 }
-module.exports = { list, readAll }
+async function post(req, res, next) {
+  try {
+    const Post = require('../models/postModel')
+    const Comment = require('../models/commentModel')
+    const id = req.params.id
+    if (!require('mongoose').isObjectIdOrHexString(id)) return res.status(400).json({ message: 'ID noto‘g‘ri' })
+    const notice = await Notification.findOne({ _id: id, user: req.user.id, type: { $in: ['like', 'comment'] } })
+    const post = notice?.targetId && await Post.findById(notice.targetId).populate('user', 'username fullName avatar').lean()
+    if (!post?.user) return res.status(404).json({ message: 'Post topilmadi yoki o‘chirilgan' })
+    post.commentsCount = await Comment.countDocuments({ post: post._id })
+    res.json({ post })
+  } catch (error) { next(error) }
+}
+module.exports = { post, list, readAll }
