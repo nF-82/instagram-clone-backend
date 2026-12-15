@@ -10,9 +10,10 @@ function setupSocket(server) {
   io.use(async (socket, next) => {
     try {
       const decoded = jwt.verify(socket.handshake.auth?.token, process.env.JWT_SECRET)
-      if (!mongoose.isValidObjectId(decoded.id)) throw new Error('Invalid user')
-      if (!await User.exists({ _id: decoded.id })) throw new Error('User not found')
-      socket.data.userId = String(decoded.id)
+      const id = decoded.id ?? decoded.userId
+      if (typeof id !== 'string' || !mongoose.isObjectIdOrHexString(id)) throw new Error('Invalid user')
+      if (!await User.exists({ _id: id })) throw new Error('User not found')
+      socket.data.userId = id.toLowerCase()
       next()
     } catch { next(new Error('Token noto\'g\'ri yoki muddati tugagan')) }
   })
@@ -23,6 +24,17 @@ function setupSocket(server) {
     onlineUsers.set(userId, connections + 1)
     socket.emit('presence:state', [...onlineUsers.keys()].map(userId => ({ userId })))
     if (connections === 0) io.emit('presence:update', { userId, online: true })
+
+    socket.emit('chat:ready', { multipart: true })
+    socket.on('message:send', async (payload, ack) => {
+      if (typeof ack !== 'function') return
+      if (typeof payload?.to !== 'string' || typeof payload.clientId !== 'string') {
+        return ack({ status: 400, message: 'Xabar ma’lumotlari noto‘g‘ri' })
+      }
+      const { sendMessage } = require('./controllers/messageController')
+      const { to, text, replyTo, clientId } = payload
+      ack(await sendMessage(userId, to, { kind: 'text', text, replyTo, clientId }))
+    })
 
     socket.on('typing', payload => {
       const to = typeof payload?.to === 'string' ? payload.to : ''

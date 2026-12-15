@@ -45,15 +45,16 @@ async function conversations(req, res) {
       { $match: { $or: [{ from: me }, { to: me }], hiddenFor: { $ne: me } } },
       { $sort: { createdAt: -1, _id: -1 } },
       { $addFields: { other: { $cond: [{ $eq: ['$from', me] }, '$to', '$from'] } } },
-      { $group: { _id: '$other', lastMessage: { $first: '$$ROOT' } } },
-      { $unset: ['lastMessage.hiddenFor', 'lastMessage.mediaUrl', 'lastMessage.reactions', 'lastMessage.replyTo'] },
+      { $group: { _id: '$other', lastMessage: { $first: '$$ROOT' },
+        unreadCount: { $sum: { $cond: [{ $and: [{ $eq: ['$to', me] }, { $eq: ['$read', false] }, { $ne: ['$deleted', true] }] }, 1, 0] } } } },
+      { $unset: ['lastMessage.savedBy', 'lastMessage.sendKey', 'lastMessage.hiddenFor', 'lastMessage.mediaUrl', 'lastMessage.reactions', 'lastMessage.replyTo'] },
       { $sort: { 'lastMessage.createdAt': -1, 'lastMessage._id': -1 } },
     ])
     const users = await User.find({ _id: { $in: latest.map(item => item._id) } }).select(fields).lean()
     const byId = new Map(users.map(user => [String(user._id), user]))
     const blocked = await User.findById(req.user.id).select('blockedUsers')
     res.json({
-      conversations: latest.filter(item => byId.has(String(item._id))).map(item => ({ user: byId.get(String(item._id)), lastMessage: item.lastMessage })),
+      conversations: latest.filter(item => byId.has(String(item._id))).map(item => ({ user: byId.get(String(item._id)), lastMessage: item.lastMessage, unreadCount: item.unreadCount })),
       blockedUserIds: (blocked?.blockedUsers || []).map(String),
     })
   } catch (e) { console.error(e); res.status(500).json({ message: 'Serverda xatolik' }) }
@@ -63,58 +64,106 @@ async function history(req, res) {
   try {
     if (!mongoose.isValidObjectId(req.params.userId)) return res.status(400).json({ message: 'User ID noto\'g\'ri' })
     if (!await User.exists({ _id: req.params.userId })) return res.status(404).json({ message: 'User topilmadi' })
-    const changed = await Message.updateMany({ from: req.params.userId, to: req.user.id, read: false, hiddenFor: { $ne: req.user.id } }, { $set: { read: true } })
-    if (changed.modifiedCount) emitToUser(req.params.userId, 'messages:read', { userId: req.user.id })
-    const messages = await Message.find({ ...conversationFilter(req.user.id, req.params.userId), hiddenFor: { $ne: req.user.id } })
-      .select('-hiddenFor')
-      .populate({ path: 'replyTo', select: 'text kind mediaUrl from deleted', match: { ...conversationFilter(req.user.id, req.params.userId), hiddenFor: { $ne: req.user.id } } })
-      .sort({ createdAt: 1, _id: 1 })
-    res.json({ messages })
+    const { before, limit } = req.query
+    const size = limit === undefined && !before ? 0 : Number(limit ?? 30)
+    if ((limit !== undefined || before) && (!Number.isInteger(size) || size < 1 || size > 60)) {
+      return res.status(400).json({ message: 'Limit 1–60 bo‘lishi kerak' })
+    }
+    const filter = { ...conversationFilter(req.user.id, req.params.userId), hiddenFor: { $ne: req.user.id } }
+    const query = { ...filter }
+    if (before) {
+      if (!mongoose.isObjectIdOrHexString(before)) return res.status(400).json({ message: 'Xabar ID noto‘g‘ri' })
+      const anchor = await Message.findOne({ ...filter, _id: before }).select('createdAt')
+      if (!anchor) return res.status(404).json({ message: 'Xabar topilmadi' })
+      query.$and = [{ $or: [{ createdAt: { $lt: anchor.createdAt } }, { createdAt: anchor.createdAt, _id: { $lt: anchor._id } }] }]
+    } else {
+      const changed = await Message.updateMany({ from: req.params.userId, to: req.user.id, read: false, hiddenFor: { $ne: req.user.id } }, { $set: { read: true } })
+      if (changed.modifiedCount) emitToUser(req.params.userId, 'messages:read', { userId: req.user.id })
+    }
+    const messages = await Message.find(query).select('-hiddenFor')
+      .populate({ path: 'replyTo', select: 'text kind from deleted', match: filter })
+      .sort({ createdAt: -1, _id: -1 }).limit(size ? size + 1 : 0)
+    const hasMore = Boolean(size && messages.length > size)
+    if (hasMore) messages.pop()
+    res.json({ messages: messages.reverse(), hasMore })
   } catch (e) { console.error(e); res.status(500).json({ message: 'Serverda xatolik' }) }
 }
 
-async function send(req, res) {
+async function sendMessage(senderId, userId, body) {
   try {
-    const { userId } = req.params
-    if (!mongoose.isValidObjectId(userId)) return res.status(400).json({ message: 'User ID noto\'g\'ri' })
-    if (String(userId) === String(req.user.id)) return res.status(400).json({ message: 'O\'zingizga xabar yubora olmaysiz' })
-    if (req.body?.kind === 'audio') return res.status(400).json({ message: 'Ovozli xabar yuborish mavjud emas' })
+    if (!mongoose.isValidObjectId(userId)) return { status: 400, message: 'User ID noto\'g\'ri' }
+    userId = String(userId).toLowerCase()
+    if (userId === String(senderId).toLowerCase()) return { status: 400, message: 'O\'zingizga xabar yubora olmaysiz' }
+    if (body?.kind === 'audio') return { status: 400, message: 'Ovozli xabar yuborish mavjud emas' }
     const allowedKinds = ['text', 'gif', 'image', 'video']
-    if (req.body?.kind && !allowedKinds.includes(req.body.kind)) return res.status(400).json({ message: 'Xabar turi noto‘g‘ri' })
-    const kind = allowedKinds.includes(req.body?.kind) ? req.body.kind : 'text'
-    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
-    const mediaUrl = typeof req.body?.mediaUrl === 'string' ? req.body.mediaUrl.trim() : ''
-    const replyTo = req.body?.replyTo || null
-    if (replyTo && !mongoose.isValidObjectId(replyTo)) return res.status(400).json({ message: 'Javob beriladigan xabar noto‘g‘ri' })
-    if (text.length > 5000 || (kind === 'text' && !text)) return res.status(400).json({ message: 'Xabar 1 dan 5000 belgigacha bo\'lishi kerak' })
-    if (kind === 'gif' && !remoteMediaUrl(mediaUrl) && dataMediaSize(mediaUrl, 'image') === null) return res.status(400).json({ message: 'GIF havolasini kiriting' })
+    if (body?.kind && !allowedKinds.includes(body.kind)) return { status: 400, message: 'Xabar turi noto‘g‘ri' }
+    const kind = allowedKinds.includes(body?.kind) ? body.kind : 'text'
+    const text = typeof body?.text === 'string' ? body.text.trim() : ''
+    const mediaUrl = typeof body?.mediaUrl === 'string' ? body.mediaUrl.trim() : ''
+    const replyTo = body?.replyTo || null
+    if (replyTo && !mongoose.isValidObjectId(replyTo)) return { status: 400, message: 'Javob beriladigan xabar noto‘g‘ri' }
+    if (text.length > 5000 || (kind === 'text' && !text)) return { status: 400, message: 'Xabar 1 dan 5000 belgigacha bo\'lishi kerak' }
+    if (kind === 'gif' && !remoteMediaUrl(mediaUrl) && dataMediaSize(mediaUrl, 'image') === null) return { status: 400, message: 'GIF havolasini kiriting' }
     if (kind === 'image' || kind === 'video' || kind === 'gif') {
-      if (!mediaUrl) return res.status(400).json({ message: 'Media fayl tanlang' })
+      if (!mediaUrl) return { status: 400, message: 'Media fayl tanlang' }
       const byteLength = dataMediaSize(mediaUrl, kind)
-      if (byteLength === null && !remoteMediaUrl(mediaUrl)) return res.status(400).json({ message: 'Media havolasi noto‘g‘ri' })
+      if (byteLength === null && !remoteMediaUrl(mediaUrl)) return { status: 400, message: 'Media havolasi noto‘g‘ri' }
       const maxBytes = kind === 'video' ? maxVideoBytes : 5 * 1024 * 1024
       if (byteLength !== null && byteLength > maxBytes) {
-        return res.status(413).json({ message: kind === 'video' ? 'Video hajmi 10MB dan oshmasligi kerak' : 'Rasm hajmi 5MB dan oshmasligi kerak' })
+        return { status: 413, message: kind === 'video' ? 'Video hajmi 10MB dan oshmasligi kerak' : 'Rasm hajmi 5MB dan oshmasligi kerak' }
       }
     }
-    const [recipient, sender] = await Promise.all([
-      User.findById(userId).select('blockedUsers'),
-      User.findById(req.user.id).select('blockedUsers'),
+    const [people, original] = await Promise.all([
+      User.find({ _id: { $in: [userId, senderId] } }).select('blockedUsers username fullName').lean(),
+      replyTo && Message.findOne({ _id: replyTo, ...conversationFilter(senderId, userId) })
+        .select('hiddenFor deleted text from kind').lean(),
     ])
-    if (!recipient) return res.status(404).json({ message: 'User topilmadi' })
-    if (sender?.blockedUsers?.some(id => String(id) === String(userId))) return res.status(403).json({ message: 'Siz bu foydalanuvchini bloklagansiz' })
-    if (recipient.blockedUsers?.some(id => String(id) === String(req.user.id))) return res.status(403).json({ message: 'Bu foydalanuvchi sizni bloklagan' })
+    const recipient = people.find(person => String(person._id) === userId)
+    const sender = people.find(person => String(person._id) === String(senderId).toLowerCase())
+    if (!sender) return { status: 401, message: 'Sessiya tugadi' }
+    if (!recipient) return { status: 404, message: 'User topilmadi' }
+    if (sender?.blockedUsers?.some(id => String(id) === String(userId))) return { status: 403, message: 'Siz bu foydalanuvchini bloklagansiz' }
+    if (recipient.blockedUsers?.some(id => String(id) === String(senderId))) return { status: 403, message: 'Bu foydalanuvchi sizni bloklagan' }
     if (replyTo) {
-      const original = await Message.findOne({ _id: replyTo, ...conversationFilter(req.user.id, userId) }).select('hiddenFor deleted')
-      if (!original || original.deleted || original.hiddenFor?.length) return res.status(400).json({ message: 'Javob beriladigan xabar mavjud emas' })
+      if (!original || original.deleted || original.hiddenFor?.length) return { status: 400, message: 'Javob beriladigan xabar mavjud emas' }
     }
-    const message = await Message.create({ from: req.user.id, to: userId, text, kind, mediaUrl, replyTo })
-    await populateSharedReply(message)
-    emitToUser(userId, 'message:new', message)
-    emitToUser(req.user.id, 'message:new', message)
-    res.status(201).json({ message })
-    createNotification(userId, req.user.id, 'message', message._id).catch(error => console.error('Bildirishnoma yaratilmadi:', error))
-  } catch (e) { console.error(e); res.status(500).json({ message: 'Serverda xatolik' }) }
+    const key = body?.clientId
+    if (key !== undefined && (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{12,80}$/.test(key))) {
+      return { status: 400, message: 'Yuborish ID noto‘g‘ri' }
+    }
+    const sendKey = key ? [senderId, userId, key].join(':') : undefined
+    let message
+    try {
+      message = await Message.create({ from: senderId, to: userId, text, kind, mediaUrl, replyTo, sendKey })
+    } catch (error) {
+      if (!sendKey || error.code !== 11000) throw error
+      message = await Message.findOne({ sendKey, hiddenFor: { $ne: senderId } })
+      if (!message) return { status: 409, message: 'Xabar avval yuborilgan' }
+      if (message.replyTo) await populateSharedReply(message)
+      return { status: 200, message: { ...message.toJSON(), clientId: key } }
+    }
+    const outgoing = message.toJSON()
+    if (original) {
+      delete original.hiddenFor
+      outgoing.replyTo = original
+    }
+    emitToUser(userId, 'message:new', {
+      ...outgoing,
+      sender: { _id: sender._id, username: sender.username, fullName: sender.fullName },
+    })
+    const confirmed = { ...outgoing, clientId: key }
+    emitToUser(senderId, 'message:new', confirmed)
+    createNotification(userId, senderId, 'message', message._id).catch(error => console.error('Bildirishnoma yaratilmadi:', error))
+    return { status: 201, message: confirmed }
+  } catch (e) {
+    console.error(e)
+    return { status: 500, message: 'Serverda xatolik' }
+  }
+}
+
+async function send(req, res) {
+  const { status, message } = await sendMessage(req.user.id, req.params.userId, req.body)
+  res.status(status).json({ message })
 }
 
 async function edit(req, res) {
@@ -218,4 +267,22 @@ async function deleteConversation(req, res) {
   } catch (e) { console.error(e); res.status(500).json({ message: 'Serverda xatolik' }) }
 }
 
-module.exports = { conversations, history, send, edit, remove, markRead, react, toggleBlock, deleteConversation }
+async function saved(req, res, next) {
+  try {
+    const me = req.user.id
+    const filter = { $or: [{ from: me }, { to: me }], hiddenFor: { $ne: me }, deleted: false }
+    if (req.method === 'GET') {
+      const messages = await Message.find({ ...filter, savedBy: me })
+        .select('from to text kind createdAt').sort({ createdAt: -1, _id: -1 })
+      return res.json({ messages })
+    }
+    const _id = req.params.messageId
+    if (!mongoose.isObjectIdOrHexString(_id)) return res.status(400).json({ message: 'Xabar ID noto‘g‘ri' })
+    const op = req.method === 'PUT' ? '$addToSet' : '$pull'
+    const result = await Message.updateOne({ ...filter, _id }, { [op]: { savedBy: me } })
+    if (!result.matchedCount) return res.status(404).json({ message: 'Xabar topilmadi' })
+    res.json({ saved: req.method === 'PUT' })
+  } catch (error) { next(error) }
+}
+
+module.exports = { sendMessage, saved, conversations, history, send, edit, remove, markRead, react, toggleBlock, deleteConversation }
