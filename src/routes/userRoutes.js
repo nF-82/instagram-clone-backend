@@ -1,7 +1,7 @@
 const express = require("express")
 const router = express.Router()
 
-const {register, login, getAllUsers, searchUsers} = require("../controllers/userController")
+const {register, login, getAllUsers, searchUsers, updateUser} = require("../controllers/userController")
 const authMiddleware = require("../middleware/authMiddleware")
 
 router.post("/register", register)
@@ -11,5 +11,6 @@ router.get("/", authMiddleware, getAllUsers)
 // this must stay ABOVE any "/:id" route, otherwise Express reads
 // "search" as an id and getUserById runs instead
 router.get("/search", authMiddleware, searchUsers)
+router.put("/:id", authMiddleware, updateUser)
 
 module.exports = router
