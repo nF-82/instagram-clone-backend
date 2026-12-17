@@ -7,6 +7,7 @@ const path = require("path")
 const connectDB = require("./config/db")
 const userRoutes = require("./routes/userRoutes")
 const reelRoutes = require("./routes/reelRoutes")
+const postRoutes = require("./routes/postRoutes")
 const seedLocalDemoReels = require("./utils/seedLocalDemoReels")
 
 const PORT = process.env.PORT || 8000
@@ -23,6 +24,7 @@ app.use("/demo-reels", express.static(path.join(__dirname, "../public/demo-reels
 
 app.use("/users", userRoutes)
 app.use("/reels", reelRoutes)
+app.use("/posts", postRoutes)
 
 const startServer = async () => {
     await connectDB()

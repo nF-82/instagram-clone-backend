@@ -1,6 +1,11 @@
 const bcrypt = require("bcryptjs")
+const mongoose = require("mongoose")
 const userModel = require("../models/userModel")
+const postModel = require("../models/postModel")
+const reelModel = require("../models/reelModel")
 const jwt = require("jsonwebtoken")
+
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id)
 
 const register = async (req, res) => {
     try{
@@ -92,4 +97,75 @@ const getAllUsers = async (req, res) => {
     }
 }
 
-module.exports = {register, login, getAllUsers}
+const getUserProfile = async (req, res) => {
+    try {
+        const { username } = req.params
+        const user = await userModel.findOne({ username }).select("-password").lean()
+        if (!user) {
+            return res.status(404).json({ message: "Foydalanuvchi topilmadi" })
+        }
+
+        const [postsCount, reelsCount] = await Promise.all([
+            postModel.countDocuments({ user: user._id }),
+            reelModel.countDocuments({ user: user._id })
+        ])
+
+        res.status(200).json({
+            message: "Profil ma'lumoti",
+            profile: {
+                ...user,
+                postsCount,
+                reelsCount,
+                followersCount: (user.followers || []).length,
+                followingCount: (user.following || []).length,
+                isFollowing: (user.followers || []).some((id) => id.toString() === req.user.id),
+                isOwnProfile: user._id.toString() === req.user.id
+            }
+        })
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({ message: "Serverda xatolik yuz berdi" })
+    }
+}
+
+const toggleFollow = async (req, res) => {
+    try {
+        const { id } = req.params
+        if (!isValidId(id)) {
+            return res.status(400).json({ message: "User ID noto'g'ri" })
+        }
+        if (id === req.user.id) {
+            return res.status(400).json({ message: "O'zingizni kuzata olmaysiz" })
+        }
+
+        const target = await userModel.findById(id).select("_id followers")
+        if (!target) {
+            return res.status(404).json({ message: "Foydalanuvchi topilmadi" })
+        }
+
+        const isFollowing = target.followers.some((followerId) => followerId.toString() === req.user.id)
+        if (isFollowing) {
+            await Promise.all([
+                userModel.findByIdAndUpdate(id, { $pull: { followers: req.user.id } }),
+                userModel.findByIdAndUpdate(req.user.id, { $pull: { following: id } })
+            ])
+        } else {
+            await Promise.all([
+                userModel.findByIdAndUpdate(id, { $addToSet: { followers: req.user.id } }),
+                userModel.findByIdAndUpdate(req.user.id, { $addToSet: { following: id } })
+            ])
+        }
+
+        const updated = await userModel.findById(id).select("followers")
+        res.status(200).json({
+            message: isFollowing ? "Kuzatuv bekor qilindi" : "Foydalanuvchi kuzatildi",
+            following: !isFollowing,
+            followersCount: updated.followers.length
+        })
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({ message: "Serverda xatolik yuz berdi" })
+    }
+}
+
+module.exports = { register, login, getAllUsers, getUserProfile, toggleFollow }

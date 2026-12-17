@@ -27,7 +27,15 @@ const userModel = new mongoose.Schema({
         type: String,
         enum: ["admin", "user"],
         default: "user"
-    }
+    },
+    followers: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "instaUsers"
+    }],
+    following: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "instaUsers"
+    }]
 }, { timestamps: true })
 
 module.exports = mongoose.model("instaUsers", userModel)

@@ -74,6 +74,31 @@ const getReels = async (req, res) => {
     }
 }
 
+const getUserReels = async (req, res) => {
+    try {
+        const { userId } = req.params
+        if (!isValidId(userId)) {
+            return res.status(400).json({ message: "User ID noto'g'ri" })
+        }
+
+        const reels = await reelModel.find({ user: userId })
+            .sort({ createdAt: -1 })
+            .populate("user", "username fullName avatar")
+
+        const result = reels.map((reel) => ({
+            ...reel.toObject(),
+            likesCount: reel.likes.length,
+            commentsCount: reel.comments.length,
+            liked: reel.likes.some((userId) => userId.toString() === req.user.id)
+        }))
+
+        res.status(200).json({ message: "Foydalanuvchi reellari", reels: result })
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({ message: "Serverda xatolik yuz berdi" })
+    }
+}
+
 const toggleLike = async (req, res) => {
     try {
         const { id } = req.params
@@ -191,4 +216,4 @@ const deleteReel = async (req, res) => {
     }
 }
 
-module.exports = { createReel, getReels, toggleLike, getComments, addComment, deleteReel }
+module.exports = { createReel, getReels, getUserReels, toggleLike, getComments, addComment, deleteReel }
