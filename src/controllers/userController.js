@@ -108,6 +108,8 @@ const searchUsers = async (req, res) => {
         const safeQ = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
         const users = await userModel.find({
+            // o'z hisobingiz qidiruv natijalariga tushmasin
+            _id: { $ne: req.user.id },
             $or: [
                 { username: { $regex: safeQ, $options: "i" } },
                 { fullName: { $regex: safeQ, $options: "i" } },
