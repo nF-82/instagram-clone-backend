@@ -2,7 +2,6 @@ const express = require("express")
 const router = express.Router()
 
 const authMiddleware = require("../middleware/authMiddleware")
-const uploadReelVideo = require("../middleware/reelUploadMiddleware")
 const {
     createReel,
     getReels,
@@ -14,7 +13,7 @@ const {
 
 router.use(authMiddleware)
 
-router.post("/", uploadReelVideo, createReel)
+router.post("/", createReel)
 router.get("/", getReels)
 router.post("/:id/like", toggleLike)
 router.get("/:id/comments", getComments)

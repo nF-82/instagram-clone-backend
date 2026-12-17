@@ -1,25 +1,15 @@
-# Reels sinovi
+﻿# Reels sinovi
 
-Ikkala loyiha papkasida ham `npm ci` bilan paketlarni o'rnating. Backend papkasida `.env.example` dan `.env` nusxasini yarating. `JWT_SECRET` uchun quyidagi buyruq bilan alohida kalit yarating va natijasini `.env` ga yozing.
+Ikkala loyiha papkasida `npm install` bajaring. Backend `.env` faylida umumiy `nf82-instagram` MongoDB bazasi va `JWT_SECRET` ni sozlang. Backend va frontendni alohida terminallarda `npm run dev` bilan ishga tushiring.
 
-```sh
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+Akkauntga kiring va `/reels` sahifasini oching. «Video qo‘shish» orqali internetda ochiladigan to‘g‘ridan-to‘g‘ri HTTP yoki HTTPS MP4 havolasini kiriting. Videolarni almashtiring, like va izoh qoldiring; o‘z reelingizni o‘chirishingiz mumkin.
+
+`POST /reels` token va `Content-Type: application/json` talab qiladi:
+
+```json
+{ "video": "https://example.com/video.mp4", "caption": "Video izohi" }
 ```
 
-`MONGO_URI=mongodb://127.0.0.1:27017/nf82-instagram` manzilida lokal MongoDB ishlab turganida backendni ishga tushiring.
+Fayl yuklanmaydi. Oldin mahalliy `/uploads/` yoki `/demo-reels/` yo‘li bilan saqlangan reellarni ishlaydigan ommaviy MP4 havola bilan qayta joylash kerak.
 
-```sh
-npm run dev
-```
-
-Backend lokal `nf82-instagram` bazasiga ikkita demo reelni avtomatik qo'shadi (qayta ishga tushganda dublikat yaratmaydi). MP4 fayllar `public/demo-reels` ichida; yuklangan videolar `uploads` papkasiga yoziladi.
-
-Demo ma'lumotni qayta tekshirish uchun:
-
-```sh
-npm run seed:reels
-```
-
-Frontend papkasida alohida terminal ochib, `npm run dev` buyrug'ini bajaring. Backend uchun standart manzil `http://localhost:8000`. Boshqa port yoki host ishlatsangiz, frontendning `.env` faylida `VITE_API_URL` ni belgilang va Vite'ni qayta ishga tushiring.
-
-Vite ko'rsatgan manzilda ro'yxatdan o'ting yoki akkauntingizga kiring, so'ng `/reels` sahifasini oching. Videolarni almashtiring, like va izoh qoldiring. «Video qo‘shish» orqali MP4 havolasi yoki fayl bilan reel yarating. O'zingiz joylagan reelni savat tugmasi orqali o'chirishingiz mumkin.
+Backend tekshiruvi: `node --test tests/reels.test.js`.

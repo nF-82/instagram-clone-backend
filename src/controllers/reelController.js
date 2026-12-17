@@ -1,43 +1,20 @@
 const mongoose = require("mongoose")
-const fs = require("fs/promises")
-const path = require("path")
 const reelModel = require("../models/reelModel")
+const createNotification = require("../utils/createNotification")
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id)
 
 const createReel = async (req, res) => {
-    let savedReel
     try {
-        let video = typeof req.body?.video === "string" ? req.body.video.trim() : ""
-
-        if (req.file) {
-            const file = await fs.open(req.file.path, "r")
-            const header = Buffer.alloc(12)
-            const { bytesRead } = await file.read(header, 0, header.length, 0)
-                .finally(() => file.close())
-
-            if (bytesRead < header.length || header.toString("ascii", 4, 8) !== "ftyp") {
-                await fs.unlink(req.file.path).catch(() => {})
-                return res.status(400).json({ message: "Yuklangan fayl MP4 formatida emas" })
-            }
-            video = `/uploads/${path.basename(req.file.filename)}`
-        } else if (video) {
-            try {
-                const url = new URL(video)
-                if (!['http:', 'https:'].includes(url.protocol) || !url.pathname.toLowerCase().endsWith(".mp4")) {
-                    return res.status(400).json({ message: "MP4 video havolasini kiriting" })
-                }
-            } catch {
-                return res.status(400).json({ message: "MP4 video havolasini kiriting" })
-            }
+        const video = typeof req.body?.video === "string" ? req.body.video.trim() : ""
+        try {
+            const url = new URL(video)
+            if (!req.is("application/json") || !["http:", "https:"].includes(url.protocol) || !url.pathname.toLowerCase().endsWith(".mp4")) throw new Error()
+        } catch {
+            return res.status(400).json({ message: "MP4 video havolasini kiriting" })
         }
-
-        if (!video) {
-            return res.status(400).json({ message: "Video fayl yoki MP4 havolasi majburiy" })
-        }
-
         const caption = typeof req.body?.caption === "string" ? req.body.caption.trim() : ""
-        savedReel = await reelModel.create({ user: req.user.id, video, caption })
+        const savedReel = await reelModel.create({ user: req.user.id, video, caption })
         await savedReel.populate("user", "username fullName avatar")
         const result = {
             ...savedReel.toObject(),
@@ -48,7 +25,6 @@ const createReel = async (req, res) => {
 
         res.status(201).json({ message: "Reel muvaffaqiyatli joylandi", reel: result })
     } catch (error) {
-        if (req.file?.path && !savedReel) await fs.unlink(req.file.path).catch(() => {})
         console.error(error)
         res.status(500).json({ message: "Serverda xatolik yuz berdi" })
     }
@@ -93,13 +69,17 @@ const toggleLike = async (req, res) => {
                     ]
                 }
             }
-        }], { updatePipeline: true, returnDocument: "after" }).select("likes")
+        }], { updatePipeline: true, returnDocument: "after" }).select("likes user")
         if (!reel) {
             return res.status(404).json({ message: "Reel topilmadi" })
         }
 
         const liked = reel.likes.some((id) => id.equals(userId))
 
+        if (liked && reel.user.toString() !== req.user.id) {
+            try { await createNotification(reel.user, req.user.id, "like", reel._id) }
+            catch (error) { console.error("Bildirishnoma yaratilmadi:", error.message) }
+        }
         res.status(200).json({
             message: liked ? "Reel yoqtirildi" : "Like bekor qilindi",
             likesCount: reel.likes.length,
@@ -177,13 +157,6 @@ const deleteReel = async (req, res) => {
         }
 
         await reelModel.findByIdAndDelete(id)
-        // Only files named by the upload middleware belong to this reel.
-        if (/^\/uploads\/[0-9a-f-]{36}\.mp4$/i.test(reel.video)) {
-            const file = path.join(__dirname, "../../uploads", path.basename(reel.video))
-            await fs.unlink(file).catch((error) => {
-                if (error.code !== "ENOENT") console.error("Video faylini o'chirib bo'lmadi:", error.message)
-            })
-        }
         res.status(200).json({ message: "Reel o'chirildi" })
     } catch (error) {
         console.error(error)

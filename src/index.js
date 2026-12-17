@@ -3,8 +3,6 @@ require("dotenv").config()
 const { createServer } = require("http")
 const express = require("express")
 const cors = require("cors")
-const fs = require("fs")
-const path = require("path")
 const connectDB = require("./config/db")
 const { setupSocket } = require("./socket")
 const userRoutes = require("./routes/userRoutes")
@@ -14,7 +12,6 @@ const commentRoutes = require("./routes/commentRoutes")
 const messageRoutes = require("./routes/messageRoutes")
 const notificationRoutes = require("./routes/notificationRoutes")
 const reelRoutes = require("./routes/reelRoutes")
-const seedLocalDemoReels = require("./utils/seedLocalDemoReels")
 
 const PORT = process.env.PORT || 8000
 
@@ -26,12 +23,6 @@ app.use(cors())
 app.use("/messages", express.json({ limit: "14mb" }), messageRoutes)
 // 5mb: a story photo from the device comes inside the JSON body
 app.use(express.json({ limit: "5mb" }))
-
-// uploaded reel videos and the local demo reels are served as static files
-const uploadsDirectory = path.join(__dirname, "../uploads")
-fs.mkdirSync(uploadsDirectory, { recursive: true })
-app.use("/uploads", express.static(uploadsDirectory))
-app.use("/demo-reels", express.static(path.join(__dirname, "../public/demo-reels")))
 
 app.use("/users", userRoutes)
 app.use("/posts", postRoutes)
@@ -46,9 +37,6 @@ setupSocket(server)
 
 const startServer = async () => {
     await connectDB()
-    // only seeds when the database is a local nf82-instagram
-    await seedLocalDemoReels()
-
     server.listen(PORT, () => {
         console.log(`Server running on http://localhost:${PORT}`)
     })
